@@ -216,32 +216,34 @@ add_history() {
 	set -e
 }
 
-set_ovip() {
-	cc_file="$1"
+# 取出 ovgo 为当前用户暂存的内容（文件名为 <前缀>-<用户名 sha256>），读取后删除
+claim_queued_file() {
 	username_hash=$(printf '%s' "$username" | sha256sum)
 	username_hash="${username_hash%% *}"
-	ip_file="$ovpn_data/.ovip-$username_hash"
-	claimed_ip_file="$ip_file.$$"
+	queued_file="$ovpn_data/$1-$username_hash"
+	claimed_file="$queued_file.$$"
 
-	if mv "$ip_file" "$claimed_ip_file" 2>/dev/null; then
-		ipaddr=$(cat "$claimed_ip_file")
-		if [ -n "$ipaddr" ]; then
-			echo "ifconfig-push $ipaddr $ifconfig_netmask" >$cc_file
-		fi
-		rm -f "$claimed_ip_file"
+	if mv "$queued_file" "$claimed_file" 2>/dev/null; then
+		cat "$claimed_file"
+		rm -f "$claimed_file"
+	fi
+}
+
+set_ovip() {
+	cc_file="$1"
+	ipaddr=$(claim_queued_file ".ovip")
+
+	if [ -n "$ipaddr" ]; then
+		echo "ifconfig-push $ipaddr $ifconfig_netmask" >$cc_file
 	fi
 }
 
 set_ovconfig() {
 	cc_file="$1"
-	ovc_file="$ovpn_data/.ovc"
+	ovconfig=$(claim_queued_file ".ovc")
 
-	if [ -f "$ovc_file" ]; then
-		ovconfig=$(cat $ovc_file)
-		if [ -n "$ovconfig" ]; then
-			echo "$ovconfig" >>$cc_file
-			rm -rf $ovc_file
-		fi
+	if [ -n "$ovconfig" ]; then
+		echo "$ovconfig" >>$cc_file
 	fi
 }
 
