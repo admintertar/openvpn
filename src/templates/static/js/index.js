@@ -25,6 +25,8 @@ function formatSize(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
+let statusTimer = null;
+
 tables.status = {
   rowId: 'id',
   order: [[5, 'desc']],
@@ -105,9 +107,10 @@ tables.status = {
     },
   ],
   fnInitComplete: function () {
-    const interval = setInterval(() => {
+    clearInterval(statusTimer);
+    statusTimer = setInterval(() => {
       if ($('#serverTable').is(':hidden')) {
-        clearInterval(interval);
+        clearInterval(statusTimer);
       } else {
         vtable.ajax.reload(null, false);
         // vtable.columns.adjust().draw(false);
@@ -149,6 +152,7 @@ tables.status = {
 };
 
 const initTable = (tab) => {
+  clearInterval(statusTimer);
   $('#treeMenu').empty();
   $('#treeContainer').parent().hide();
   $('#vtableContainer')
