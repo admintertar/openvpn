@@ -26,7 +26,7 @@ COPY build/openvpn-auth /usr/lib/openvpn/plugins/openvpn-auth
 COPY build/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY --from=builder /out/ovgo /usr/local/bin/ovgo
 
-RUN wget https://github.com/OpenVPN/easy-rsa/releases/download/v3.2.6/EasyRSA-3.2.6.tgz && tar -ozxf EasyRSA-3.2.6.tgz && mv EasyRSA-3.2.6 /usr/share/easy-rsa && rm -rf EasyRSA-3.2.6.tgz
+RUN curl -fsSLO https://github.com/OpenVPN/easy-rsa/releases/download/v3.2.6/EasyRSA-3.2.6.tgz && tar -ozxf EasyRSA-3.2.6.tgz && mv EasyRSA-3.2.6 /usr/share/easy-rsa && rm -rf EasyRSA-3.2.6.tgz
 RUN chmod +x /usr/local/bin/ovgo /usr/bin/docker-entrypoint.sh /usr/lib/openvpn/plugins/openvpn-auth
 RUN ln -s /usr/share/easy-rsa/easyrsa /usr/local/bin
 
