@@ -18,8 +18,9 @@ PR 只包含所在分支的提交。只要 `upstream-pr/*` 从 `upstream/main` �
 
 | 内容 | 提交 | 是否提给上游 |
 | --- | --- | --- |
-| 静态 IP 按用户名隔离 | `c4e675d` | 是，上游有同样的问题 |
-| 分组 VPN 配置按用户名隔离 | `40677bd` | 是，依赖 `c4e675d` |
+| 静态 IP 按用户名隔离 | `c4e675d` | 已提交 [#136](https://github.com/GavinTan/ovgo/pull/136) |
+| 分组 VPN 配置按用户名隔离 | `40677bd` | 已提交 [#136](https://github.com/GavinTan/ovgo/pull/136) |
+| 账号页默认选中根分组，刷新时保留选中的分组 | `817f31a`、`98e5886` 的一部分 | 已提交 [#137](https://github.com/GavinTan/ovgo/pull/137) |
 | 响应式界面 | `817f31a`、`81f2479`、`34bface`、`b83f842` | 改动较大，先开 issue 询问 |
 | 响应式界面的问题修复 | `98e5886` | 依赖响应式界面，不能单独提 |
 | 添加账号时新建同名配置文件 | `src/client.go` 及添加账号表单 | 可以，独立功能，先开 issue 询问 |
@@ -85,19 +86,24 @@ OVPN_DATA=$(mktemp -d) go test -count=1 ./...
 
 ## 向上游提 PR
 
-`upstream-pr/isolate-client-files` 已包含固定 IP 和分组配置两个修复，基于 `a80617c`，单元测试已通过。
+每个 PR 只解决一个问题。已提交的 PR 都基于上游 `a80617c`：
 
-提交前先同步上游并重跑测试：
+| PR | 分支 |
+| --- | --- |
+| [#136](https://github.com/GavinTan/ovgo/pull/136) | `upstream-pr/isolate-client-files` |
+| [#137](https://github.com/GavinTan/ovgo/pull/137) | `upstream-pr/account-group-selection` |
+
+不要把 fork 的 `main` 合并到这些分支，否则无关修改会进入 PR（[#133](https://github.com/GavinTan/ovgo/pull/133) 因此关闭重拆）。
+
+上游有更新、需要同步时：
 
 ```bash
 git fetch upstream
 git switch upstream-pr/isolate-client-files
 git rebase upstream/main
 (cd src && OVPN_DATA=$(mktemp -d) go test -count=1 ./...)
-git push -u origin upstream-pr/isolate-client-files
+git push --force-with-lease origin upstream-pr/isolate-client-files
 ```
-
-然后在 GitHub 上创建 PR，目标选 `GavinTan/ovgo` 的 `main`。
 
 提其他修改时，用同样的方式新建分支：
 
@@ -105,7 +111,10 @@ git push -u origin upstream-pr/isolate-client-files
 git fetch upstream
 git switch --no-track -c upstream-pr/<名称> upstream/main
 git cherry-pick <提交>
+git push -u origin upstream-pr/<名称>
 ```
+
+然后在 GitHub 上创建 PR，目标选 `GavinTan/ovgo` 的 `main`。
 
 ## 同步上游
 
