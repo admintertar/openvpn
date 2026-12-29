@@ -1145,7 +1145,32 @@ func main() {
 				u.IsFirstLogin = &val
 			}
 
+			createConfig := c.PostForm("createConfig") == "true"
+			profile := clientProfile{
+				Name:       u.Username,
+				ServerAddr: c.PostForm("serverAddr"),
+				ServerPort: c.PostForm("serverPort"),
+			}
+
+			if createConfig {
+				if err := profile.Validate(); err != nil {
+					c.JSON(http.StatusUnprocessableEntity, gin.H{"message": err.Error()})
+					return
+				}
+
+				u.OvpnConfig = profile.FileName()
+			}
+
 			err = u.Create()
+			if err == nil && createConfig {
+				// 先建账号占住用户名，生成失败时撤销，避免留下没有配置文件的账号。
+				if err = profile.Create(); err != nil {
+					if delErr := u.Delete(strconv.FormatUint(uint64(u.ID), 10)); delErr != nil {
+						logger.Error(context.Background(), delErr.Error())
+					}
+				}
+			}
+
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 			} else {

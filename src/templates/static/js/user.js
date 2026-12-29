@@ -1,5 +1,15 @@
 let treeDataPromise = Promise.resolve();
 
+// 添加账号时「新建同名配置文件」的选项值，真实配置文件名都以 .ovpn 结尾，不会重复。
+const NEW_CONFIG = '__new__';
+const SERVER_STORAGE_KEY = 'ovgo.newConfigServer';
+
+const toggleNewConfigServer = () => {
+  const isNew = $('#addUserModal select[name="ovpnConfig"]').val() === NEW_CONFIG;
+  $('#newConfigServer').toggleClass('d-none', !isNew);
+  $('#addUserModal input[name="serverAddr"]').prop('required', isNew);
+};
+
 tables.user = {
   autoWidth: false,
   columns: [
@@ -117,9 +127,17 @@ tables.user = {
           });
 
           request.get('/ovpn/client').then((data) => {
-            $('#addUserModal select[name="ovpnConfig"]').html(
-              data.map((i) => `<option value="${i.fullName}">${i.name}</option>`)
-            );
+            $('#addUserModal select[name="ovpnConfig"]').html([
+              `<option value="${NEW_CONFIG}" selected>＋ 新建同名配置文件</option>`,
+              ...data.map((i) => `<option value="${i.fullName}">${i.name}</option>`),
+            ]);
+
+            const server = JSON.parse(localStorage.getItem(SERVER_STORAGE_KEY) || '{}');
+            // 本机地址生成的配置其他设备无法连接，留空由管理员填写。
+            const isLoopback = /^(localhost|127\.[\d.]+|\[::1\])$/.test(location.hostname);
+            $('#addUserModal input[name="serverAddr"]').val(server.addr || (isLoopback ? '' : location.hostname));
+            $('#addUserModal input[name="serverPort"]').val(server.port || '');
+            toggleNewConfigServer();
 
             $('#addUserModal').modal('show');
           });
@@ -351,6 +369,8 @@ $('#importUserSubmit').click(function () {
     });
 });
 
+$('#addUserModal select[name="ovpnConfig"]').change(toggleNewConfigServer);
+
 // 添加用户
 $('#addUserModal form').submit(function (e) {
   e.preventDefault();
@@ -361,7 +381,11 @@ $('#addUserModal form').submit(function (e) {
   const email = $('#addUserModal input[name="email"]').val();
   const ipAddr = $('#addUserModal input[name="ipAddr"]').val();
   const expireDate = $('#addUserModal input[name="expireDate"]').val();
-  const ovpnConfig = $('#addUserModal select[name="ovpnConfig"]').val() || '';
+  const selectedConfig = $('#addUserModal select[name="ovpnConfig"]').val() || '';
+  const createConfig = selectedConfig === NEW_CONFIG;
+  const ovpnConfig = createConfig ? '' : selectedConfig;
+  const serverAddr = $('#addUserModal input[name="serverAddr"]').val().trim();
+  const serverPort = $('#addUserModal input[name="serverPort"]').val().trim();
 
   const sendNotifyEmail = $('#sendNotifyEmail').is(':checked');
   const isFirstLogin = $('#isFirstLogin').is(':checked');
@@ -375,6 +399,9 @@ $('#addUserModal form').submit(function (e) {
     }
   }
 
+  // 生成证书需要一点时间，期间禁止重复提交。
+  const submitButton = $('#addUserModal :submit').prop('disabled', true);
+
   request
     .post('/ovpn/user', {
       name,
@@ -387,14 +414,19 @@ $('#addUserModal form').submit(function (e) {
       gid: cgid,
       sendNotifyEmail,
       isFirstLogin,
+      ...(createConfig && { createConfig, serverAddr, serverPort }),
     })
     .then((data) => {
+      if (createConfig) {
+        localStorage.setItem(SERVER_STORAGE_KEY, JSON.stringify({ addr: serverAddr, port: serverPort }));
+      }
       message.success(data.message);
       vtable.ajax.reload(null, false);
       // vtable.columns.adjust().draw(false);
       $('#addUserModal form').trigger('reset');
       $('#addUserModal').modal('hide');
-    });
+    })
+    .finally(() => submitButton.prop('disabled', false));
 });
 
 $(document).on('keyup', '#addUserModal input[name="ipAddr"]', function () {

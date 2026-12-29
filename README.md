@@ -43,6 +43,7 @@
 - 在线编辑server.conf
 - 在线重启openvpn服务
 - 一键生成客户端 & CCD配置文件
+- 添加账号时可同时生成同名的客户端配置文件
 
 ## Quick Start
 
