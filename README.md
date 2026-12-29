@@ -48,25 +48,29 @@
 
 > 裸机部署：目前提供一个支持部分发行版的安装脚本`scripts/openvpn-install.sh`。
 
-构建并运行包含 OpenVPN 2.7.10 的本地镜像
+从仓库源码构建并运行包含 OpenVPN 2.7.10 的本地镜像
 
 ```shell
-docker build -t yyxx/ovgo:openvpn-2.7.10 ./build
+docker build -f build/Dockerfile -t yyxx/ovgo:local --build-arg VERSION=local .
 
 docker run -d \
+  --name ovgo \
   --cap-add=NET_ADMIN \
+  --device /dev/net/tun:/dev/net/tun \
   -p 1194:1194/udp \
   -p 8833:8833 \
-  -v $(pwd)/data:/data \
-  yyxx/ovgo:openvpn-2.7.10
+  -v "$(pwd)/data":/data \
+  yyxx/ovgo:local
 ```
 
 ### compose
 
-- 安装 docker-compose
+- 安装 Docker Engine 和 Docker Compose。Debian 13 可使用以下命令
 
   ```bash
-  yum install -y docker-compose-plugin
+  apt-get update
+  apt-get install -y docker.io docker-compose docker-buildx
+  systemctl enable --now docker
   ```
   
 - 在项目根目录使用仓库内的 `docker-compose.yml`
@@ -74,17 +78,24 @@ docker run -d \
   ```yaml
   services:
     openvpn:
-      image: yyxx/ovgo
+      image: yyxx/ovgo:local
       build:
-        context: ./build
-        dockerfile: Dockerfile
+        context: .
+        dockerfile: build/Dockerfile
+        args:
+          VERSION: local
+      restart: unless-stopped
       cap_add:
         - NET_ADMIN
+      devices:
+        - /dev/net/tun:/dev/net/tun
+      environment:
+        OVPN_DATA: ${OVGO_CONTAINER_DATA_DIR:-/data}
       ports:
         - "1194:1194/udp"
         - "8833:8833"
       volumes:
-        - ./data:/data
+        - ${OVGO_DATA_DIR:-./data}:${OVGO_CONTAINER_DATA_DIR:-/data}
         - /etc/localtime:/etc/localtime:ro
   ```
   
