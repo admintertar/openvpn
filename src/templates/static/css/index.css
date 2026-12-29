@@ -412,6 +412,8 @@ footer.fixed-bottom > span {
     padding: 0.65rem 0.75rem;
     border: 0;
     background: transparent;
+    /* 隔行变色用 box-shadow 画在单元格上，字段填不满网格时会露出白块，卡片统一用行背景。 */
+    box-shadow: none;
     text-align: left !important;
     white-space: normal;
     overflow-wrap: anywhere;
