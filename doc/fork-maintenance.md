@@ -49,6 +49,20 @@ PR 只包含所在分支的提交。只要 `upstream-pr/*` 从 `upstream/main` �
 - **构建镜像需要 BuildKit（buildx）**，旧版构建器不支持 `Dockerfile` 里的 `$BUILDPLATFORM`。
 - **`openvpn=2.7.10-r0` 锁定到了修订号。** Alpine 更新该包后构建可能失败，届时修改 `build/Dockerfile` 里的版本。
 
+### 在受限网络下构建
+
+- **基础镜像：** 给 Docker 配置代理或镜像加速。使用加速地址时，建议核对 digest 与 Docker Hub 一致。
+- **构建过程中的下载**（Go 依赖、apk、easy-rsa）：通过构建参数传入代理，参数不会保留在镜像里。
+
+```bash
+P=http://<容器能访问的代理地址>:<端口>
+docker buildx build --load -f build/Dockerfile -t yyxx/ovgo:local --build-arg VERSION=local \
+  --build-arg HTTP_PROXY=$P --build-arg HTTPS_PROXY=$P \
+  --build-arg http_proxy=$P --build-arg https_proxy=$P .
+```
+
+colima 里访问本机代理的地址是 `192.168.5.2`。`Dockerfile` 用 `curl` 下载 easy-rsa，是因为 Alpine 自带的 BusyBox `wget` 不支持通过代理访问 HTTPS。
+
 ### compose 变量
 
 | 变量 | 默认值 | 说明 |
@@ -105,8 +119,23 @@ git merge upstream/main
 - 上游合并了 `upstream-pr/*` 后，同步时这些文件可能冲突，确认内容一致后保留一份即可。
 - `build/Dockerfile` 冲突时，保留从源码编译的方式。
 
-## 待验证
+## 验收记录
 
-- [ ] 完整构建镜像。目前只验证了 ovgo 能交叉编译到 amd64、arm64、armv6 和 armv7。
-- [ ] OpenVPN 2.7.10 与现有 `server.conf` 的兼容性。
-- [ ] 用真实客户端连接，确认固定 IP 和分组路由正确，并在重协商（默认 1 小时）后再连接另一个用户检查。
+2026-12-29 在本机 colima（linux/arm64）用 main 构建的镜像，配合真实的 OpenVPN 2.7.10 客户端验证：
+
+- [x] 从源码构建镜像，OpenVPN 2.7.10 可以加载现有的 `server.conf`
+- [x] 固定 IP 和分组路由正确，没有分组配置的用户收不到其他分组的路由
+- [x] 用户 A 重协商后，用户 B、C 再连接，不会拿到 A 的固定 IP 和路由；重协商期间不断线
+- [x] 清除分组配置后重连，旧配置不再生效
+- [x] 三个用户同时连接 6 轮，没有串号
+- [x] 密码错误和已禁用的用户会被拒绝
+- [x] 管理页面：状态轮询、按钮、分组选中状态和防火墙表头
+
+尚未验证：
+
+- [ ] amd64、armv6、armv7 镜像的完整构建（ovgo 本身已确认能交叉编译）
+- [ ] 手机和桌面版 OpenVPN Connect 客户端
+- [ ] 已有数据从旧版本升级
+- [ ] LDAP 认证
+
+测试重协商时，`reneg-sec` 要大于 60 秒的握手窗口（例如 80），否则客户端会以 `refusing premature incoming renegotiation request` 拒绝。
