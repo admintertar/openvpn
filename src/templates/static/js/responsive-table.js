@@ -23,6 +23,8 @@ export class ResponsiveTable {
         url: '/static/zh.json',
         loadingRecords: '数据加载中...',
       },
+      // 未配置按钮的列表不显示 Buttons 插件默认的 Copy/CSV/Print。
+      buttons: [],
       ...options,
       dom: tableLayout,
       responsive: false,

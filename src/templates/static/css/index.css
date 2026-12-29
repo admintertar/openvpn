@@ -377,7 +377,9 @@ footer.fixed-bottom > span {
     display: block;
   }
 
-  #vtableContainer.responsive-table #vtable thead {
+  /* 启用 scrollY 时表头在独立的 dt-scroll-head 表格里，窗口缩窄后也要一并隐藏。 */
+  #vtableContainer.responsive-table #vtable thead,
+  #vtableContainer.responsive-table .dt-scroll-head {
     display: none;
   }
 

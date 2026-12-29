@@ -749,7 +749,10 @@ function refreshTree(data) {
   renderTree(tree, treeMenu);
 
   if (tree.length > 0) {
-    cgid = tree[0].id;
+    // 刷新节点树时保留当前选中的分组，仅在未选择或分组已被删除时回到根节点。
+    if (!data.some((item) => item.id === cgid)) {
+      cgid = tree[0].id;
+    }
     treeMenu.querySelector(`.tree-item[data-id="${cgid}"]`)?.classList.add('selected');
   }
 }

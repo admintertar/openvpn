@@ -1,14 +1,21 @@
 services:
   openvpn:
-    image: yyxx/ovgo
+    image: yyxx/ovgo:${OVGO_VERSION:-local}
     build:
-      context: ./build
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: build/Dockerfile
+      args:
+        VERSION: ${OVGO_VERSION:-local}
+    restart: unless-stopped
     cap_add:
       - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      OVPN_DATA: ${OVGO_CONTAINER_DATA_DIR:-/data}
     ports:
       - '1194:1194/udp'
       - '8833:8833'
     volumes:
-      - ./data:/data
+      - ${OVGO_DATA_DIR:-./data}:${OVGO_CONTAINER_DATA_DIR:-/data}
       - /etc/localtime:/etc/localtime:ro

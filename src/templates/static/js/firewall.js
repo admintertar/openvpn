@@ -1,5 +1,6 @@
 tables.firewall = {
-  scrollY: window.matchMedia('(min-width: 992px)').matches ? 'calc(100vh - 300px)' : '',
+  // 断点需与 index.css 中列表卡片布局的 1199.98px 保持一致。
+  scrollY: window.matchMedia('(min-width: 1200px)').matches ? 'calc(100vh - 300px)' : '',
   scrollCollapse: true,
   paging: false,
   autoWidth: false,
