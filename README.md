@@ -47,6 +47,8 @@
 ## Quick Start
 
 > 裸机部署：目前提供一个支持部分发行版的安装脚本`scripts/openvpn-install.sh`。
+>
+> 与上游的差异、发布注意事项和同步方式见 [Fork 维护说明](doc/fork-maintenance.md)。
 
 从仓库源码构建并运行包含 OpenVPN 2.7.10 的本地镜像
 

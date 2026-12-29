@@ -1,0 +1,112 @@
+# Fork 维护说明
+
+本仓库是 [GavinTan/ovgo](https://github.com/GavinTan/ovgo) 的 fork。本文记录它与上游的差异、发布注意事项，以及向上游提 PR 和同步上游的步骤。
+
+最后更新：2026-12-29，对应上游 `a80617c`。
+
+## 分支约定
+
+| 分支 | 用途 |
+| --- | --- |
+| `origin/main` | fork 的主分支，从这里发布 |
+| `fix/*` | fork 内的修改，合并到 `origin/main` |
+| `upstream-pr/*` | 提给上游的修改，**必须从 `upstream/main` 拉出** |
+
+PR 只包含所在分支的提交。只要 `upstream-pr/*` 从 `upstream/main` 拉出，fork 独有的修改就不会进入上游 PR。
+
+## 与上游的差异
+
+| 内容 | 提交 | 是否提给上游 |
+| --- | --- | --- |
+| 静态 IP 按用户名隔离 | `c4e675d` | 是，上游有同样的问题 |
+| 分组 VPN 配置按用户名隔离 | `40677bd` | 是，依赖 `c4e675d` |
+| 响应式界面 | `817f31a`、`81f2479`、`34bface`、`b83f842` | 改动较大，先开 issue 询问 |
+| 响应式界面的问题修复 | `98e5886` | 依赖响应式界面，不能单独提 |
+| 镜像从源码编译，compose、CI 和 README 同步调整 | `f4270ee` | 否，只留在 fork |
+| OpenVPN 升级到 2.7.10 | `81f2479` 的一部分 | 否，与响应式界面在同一个提交里，要提需先拆分 |
+
+### 镜像为什么从源码编译
+
+上游的 CI 先发布 release，再构建镜像去下载刚发布的程序，对上游是成立的。fork 沿用这种方式会下载到上游的程序，镜像里就没有 fork 的修改。
+
+## 客户端固定 IP 和分组配置的传递
+
+1. 用户认证成功后，ovgo 把内容写入数据目录：
+   - 固定 IP：`.ovip-<用户名的 sha256>`
+   - 分组配置：`.ovc-<用户名的 sha256>`
+2. OpenVPN 触发 `client-connect` 时，`docker-entrypoint.sh` 读取当前用户的文件，写入客户端配置后删除。
+3. 用户没有固定 IP 或分组配置时，ovgo 会删除该用户遗留的旧文件。
+
+原先使用的 `.ovip` 和 `.ovc` 是全局文件。重协商会重新认证并写入文件，但不触发 `client-connect`，文件就会被下一个连接的用户读到。
+
+升级后，数据目录里遗留的 `.ovip` 和 `.ovc` 不再使用，可以删除。
+
+## 发布注意事项
+
+- **ovgo 和 `docker-entrypoint.sh` 必须来自同一版本。** 两者靠上面的文件名约定配合，版本不一致时固定 IP 和分组配置会失效，而且没有报错。
+- **裸机安装脚本尚未调整。** `scripts/openvpn-install.sh` 仍从上游下载 ovgo，却使用本仓库的 `docker-entrypoint.sh`，会出现上述版本不一致。修正前请用镜像部署，或自行编译并替换 `/usr/local/bin/ovgo`。
+- **打 tag 会触发发布。** CI 会发布 release 并推送镜像，需要先在仓库里配置 `ACTION_TOKEN`、`DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN`。
+- **构建镜像需要 BuildKit（buildx）**，旧版构建器不支持 `Dockerfile` 里的 `$BUILDPLATFORM`。
+- **`openvpn=2.7.10-r0` 锁定到了修订号。** Alpine 更新该包后构建可能失败，届时修改 `build/Dockerfile` 里的版本。
+
+### compose 变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `OVGO_VERSION` | `local` | 镜像标签和程序版本号 |
+| `OVGO_DATA_DIR` | `./data` | 宿主机数据目录 |
+| `OVGO_CONTAINER_DATA_DIR` | `/data` | 容器内数据目录，**首次初始化后不要修改** |
+
+`server.conf` 在首次初始化时写入了容器内的绝对路径（证书、ccd、状态日志等），之后再改 `OVGO_CONTAINER_DATA_DIR` 会使这些路径失效。
+
+## 运行测试
+
+程序启动时会在 `OVPN_DATA` 下创建配置文件，不设置该变量测试会直接 panic。
+
+```bash
+cd src
+OVPN_DATA=$(mktemp -d) go test -count=1 ./...
+```
+
+## 向上游提 PR
+
+`upstream-pr/isolate-client-files` 已包含固定 IP 和分组配置两个修复，基于 `a80617c`，单元测试已通过。
+
+提交前先同步上游并重跑测试：
+
+```bash
+git fetch upstream
+git switch upstream-pr/isolate-client-files
+git rebase upstream/main
+(cd src && OVPN_DATA=$(mktemp -d) go test -count=1 ./...)
+git push -u origin upstream-pr/isolate-client-files
+```
+
+然后在 GitHub 上创建 PR，目标选 `GavinTan/ovgo` 的 `main`。
+
+提其他修改时，用同样的方式新建分支：
+
+```bash
+git fetch upstream
+git switch --no-track -c upstream-pr/<名称> upstream/main
+git cherry-pick <提交>
+```
+
+## 同步上游
+
+```bash
+git fetch upstream
+git switch main
+git pull --ff-only
+git switch -c sync/upstream-<日期>
+git merge upstream/main
+```
+
+- 上游合并了 `upstream-pr/*` 后，同步时这些文件可能冲突，确认内容一致后保留一份即可。
+- `build/Dockerfile` 冲突时，保留从源码编译的方式。
+
+## 待验证
+
+- [ ] 完整构建镜像。目前只验证了 ovgo 能交叉编译到 amd64、arm64、armv6 和 armv7。
+- [ ] OpenVPN 2.7.10 与现有 `server.conf` 的兼容性。
+- [ ] 用真实客户端连接，确认固定 IP 和分组路由正确，并在重协商（默认 1 小时）后再连接另一个用户检查。
