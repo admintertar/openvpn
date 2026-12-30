@@ -42,6 +42,7 @@ import (
 type ClientData struct {
 	ID             string  `json:"id"`
 	Rip            string  `json:"rip"`
+	Proto          string  `json:"proto"`
 	Vip            string  `json:"vip"`
 	Vip6           string  `json:"vip6"`
 	RecvBytes      float64 `json:"recvBytes"`
@@ -58,6 +59,7 @@ type ServerData struct {
 	Status     string
 	StatusDesc string
 	Address    string
+	Proto      string
 	Nclients   string
 	BytesIn    string
 	BytesOut   string
@@ -116,6 +118,8 @@ var (
 	)
 	ovData = os.Getenv("OVPN_DATA")
 	conf   config
+
+	realAddressRegexp = regexp.MustCompile(`^(udp|tcp)[46]?(?:-server|-client)?:(.*)$`)
 )
 
 func (ov *ovpn) sendCommand(command string) (string, error) {
@@ -152,6 +156,20 @@ func (ov *ovpn) sendCommand(command string) (string, error) {
 	return data, nil
 }
 
+// parseRealAddress 从管理接口返回的客户端地址中取出 IP 和协议（UDP/TCP）。
+// OpenVPN 2.7 的格式如 udp4:1.2.3.4:5000、tcp6-server:[2001:db8::1]:5000，旧版本没有协议前缀。
+func parseRealAddress(addr string) (ip, proto string) {
+	if m := realAddressRegexp.FindStringSubmatch(addr); m != nil {
+		proto, addr = strings.ToUpper(m[1]), m[2]
+	}
+
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host, proto
+	}
+
+	return strings.Trim(addr, "[]"), proto
+}
+
 func (ov *ovpn) getClient() []ClientData {
 	clients := make([]ClientData, 0)
 
@@ -168,13 +186,11 @@ func (ov *ovpn) getClient() []ClientData {
 			send, _ := strconv.ParseFloat(cdSlice[6], 64)
 			connDate, _ := time.ParseInLocation("2006-01-02 15:04:05", cdSlice[7], time.Local)
 
-			rip := cdSlice[2]
-			if strings.Count(cdSlice[2], ":") == 1 {
-				rip = cdSlice[2][:strings.IndexByte(cdSlice[2], ':')]
-			}
+			rip, proto := parseRealAddress(cdSlice[2])
 
 			cd := ClientData{
 				Rip:        rip,
+				Proto:      proto,
 				Vip:        cdSlice[3],
 				Vip6:       cdSlice[4],
 				RecvBytes:  recv,
@@ -214,6 +230,12 @@ func (ov *ovpn) getServer() ServerData {
 		sd.Status = sateSlice[1]
 		sd.StatusDesc = sateSlice[2]
 		sd.Address = sateSlice[3]
+	}
+
+	if data, err = ov.sendCommand("pid"); err == nil {
+		if pid, ok := strings.CutPrefix(data, "pid="); ok {
+			sd.Proto = listeningProto(filepath.Join("/proc", pid), ov.address)
+		}
 	}
 
 	data, err = ov.sendCommand("load-stats")
@@ -747,6 +769,11 @@ func main() {
 				_, _, err := net.ParseCIDR(val)
 				if err != nil {
 					c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+					return
+				}
+			case "openvpn.ovpn_proto":
+				if !ovpnProtoRegexp.MatchString(val) {
+					c.JSON(http.StatusInternalServerError, gin.H{"message": "不支持的协议: " + val})
 					return
 				}
 			case "openvpn.ovpn_push_dns1", "openvpn.ovpn_push_dns2":

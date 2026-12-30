@@ -2,7 +2,7 @@
 
 本仓库是 [GavinTan/ovgo](https://github.com/GavinTan/ovgo) 的 fork。本文记录它与上游的差异、发布注意事项，以及向上游提 PR 和同步上游的步骤。
 
-最后更新：2026-12-29，对应上游 `a80617c`。
+最后更新：2026-12-30，对应上游 `a80617c`。
 
 ## 分支约定
 
@@ -24,6 +24,7 @@ PR 只包含所在分支的提交。只要 `upstream-pr/*` 从 `upstream/main` �
 | 响应式界面 | `817f31a`、`81f2479`、`34bface`、`b83f842` | 改动较大，先开 issue 询问 |
 | 响应式界面的问题修复 | `98e5886` | 依赖响应式界面，不能单独提 |
 | 添加账号时新建同名配置文件 | `src/client.go` 及添加账号表单 | 可以，独立功能，先开 issue 询问 |
+| 单进程同时监听 UDP 和 TCP，在线列表显示协议 | `SetListen`（`src/ovpnconfig.go`）、`docker-entrypoint.sh` | 可以，需要 OpenVPN 2.7，先开 issue 询问 |
 | 镜像从源码编译，compose、CI 和 README 同步调整 | `f4270ee` | 否，只留在 fork |
 | OpenVPN 升级到 2.7.10 | `81f2479` 的一部分 | 否，与响应式界面在同一个提交里，要提需先拆分 |
 
@@ -141,10 +142,16 @@ git merge upstream/main
 - [x] 密码错误和已禁用的用户会被拒绝
 - [x] 管理页面：状态轮询、按钮、分组选中状态和防火墙表头
 
+2026-12-30 在同一环境验证 UDP + TCP 双协议：
+
+- [x] UDP 和 TCP 同时连接，UDP 不通时改用 TCP，单协议和双协议来回切换
+- [x] 客户端 OpenVPN 2.4.12、2.5.6、2.7.10，以及 iOS 版 OpenVPN Connect 3.7.4
+- [x] IPv6 连接、TCP 下的固定 IP、跨协议的登录数限制
+
 尚未验证：
 
 - [ ] amd64、armv6、armv7 镜像的完整构建（ovgo 本身已确认能交叉编译）
-- [ ] 手机和桌面版 OpenVPN Connect 客户端
+- [ ] Android 和桌面版 OpenVPN Connect 客户端
 - [ ] 已有数据从旧版本升级
 - [ ] LDAP 认证
 

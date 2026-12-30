@@ -15,6 +15,7 @@ services:
       OVPN_DATA: ${OVGO_CONTAINER_DATA_DIR:-/data}
     ports:
       - '1194:1194/udp'
+      - '1194:1194/tcp'
       - '8833:8833'
     volumes:
       - ${OVGO_DATA_DIR:-./data}:${OVGO_CONTAINER_DATA_DIR:-/data}

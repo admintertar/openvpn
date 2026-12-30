@@ -39,7 +39,12 @@ $(document).on('click', '#settings', function () {
     $('#iosMfaAppUrl').val(data.client.mfa_app_url.ios);
 
     $('#ovpnPort').val(data.openvpn.ovpn_port);
-    $('#ovpnProto').val(data.openvpn.ovpn_proto);
+    const ovpnProto = data.openvpn.ovpn_proto;
+    // 保留以前手动填写的其他协议值
+    if (!$('#ovpnProto option').is((_, option) => option.value === ovpnProto)) {
+      $('#ovpnProto').append(new Option(ovpnProto, ovpnProto));
+    }
+    $('#ovpnProto').val(ovpnProto);
     $('#ovpnGateway').prop('checked', data.openvpn.ovpn_gateway);
     $('#ovpnMaxClients').val(data.openvpn.ovpn_max_clients);
     $('#ovpnSubnet').val(data.openvpn.ovpn_subnet);
@@ -621,17 +626,8 @@ $(document).on('blur', '#ovpnPort', function () {
   });
 });
 
-$(document).on('focus', '#ovpnProto', function () {
-  $(this).data('oldValue', $(this).val());
-});
-
-$(document).on('blur', '#ovpnProto', function () {
-  const oldValue = $(this).data('oldValue');
-  const newValue = $(this).val();
-
-  if (oldValue === newValue) return;
-
-  request.post('/settings', { 'openvpn.ovpn_proto': newValue }).then((data) => {
+$(document).on('change', '#ovpnProto', function () {
+  request.post('/settings', { 'openvpn.ovpn_proto': $(this).val() }).then((data) => {
     message.success(data.message);
   });
 });

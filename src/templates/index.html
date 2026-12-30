@@ -606,6 +606,7 @@
           <thead class="border-bottom" style="--bs-border-width: 2px">
             <tr>
               <th scope="col">VPN Server</th>
+              <th scope="col">协议</th>
               <th scope="col">状态</th>
               <th scope="col">上传总流量</th>
               <th scope="col">下载总流量</th>
@@ -615,6 +616,7 @@
           <tbody>
             <tr>
               <td>{{ .server.Address }}</td>
+              <td>{{ or .server.Proto "-" }}</td>
               <td>{{ .server.Status }}</td>
               <td>{{ .server.BytesIn }}</td>
               <td>{{ .server.BytesOut }}</td>
@@ -1867,7 +1869,7 @@
                           viewBox="0 0 16 16"
                           data-bs-toggle="tooltip"
                           data-bs-placement="right"
-                          data-bs-title="启用ipv6后协议必须指定为udp6/tcp6"
+                          data-bs-title="UDP + TCP 使用同一个端口，客户端优先使用UDP，不通时改用TCP，需要同时放行该端口的UDP和TCP。启用ipv6后自动使用udp6/tcp6"
                         >
                           <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"></path>
                           <path
@@ -1876,12 +1878,14 @@
                         </svg>
                       </label>
                       <div class="col-sm-9">
-                        <input
-                          type="text"
-                          class="form-control form-control-sm border-0 border-bottom"
-                          id="ovpnProto"
-                          value="udp"
-                        />
+                        <select class="form-select form-select-sm border-0 border-bottom" id="ovpnProto">
+                          <option value="udp">UDP</option>
+                          <option value="tcp">TCP</option>
+                          <option value="udp+tcp">UDP + TCP</option>
+                          <option value="udp6">UDP6</option>
+                          <option value="tcp6">TCP6</option>
+                          <option value="udp6+tcp6">UDP6 + TCP6</option>
+                        </select>
                       </div>
                     </div>
                     <div class="row mb-1">

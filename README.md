@@ -61,6 +61,7 @@ docker run -d \
   --cap-add=NET_ADMIN \
   --device /dev/net/tun:/dev/net/tun \
   -p 1194:1194/udp \
+  -p 1194:1194/tcp \
   -p 8833:8833 \
   -v "$(pwd)/data":/data \
   yyxx/ovgo:local
@@ -96,6 +97,7 @@ docker run -d \
         OVPN_DATA: ${OVGO_CONTAINER_DATA_DIR:-/data}
       ports:
         - "1194:1194/udp"
+        - "1194:1194/tcp"
         - "8833:8833"
       volumes:
         - ${OVGO_DATA_DIR:-./data}:${OVGO_CONTAINER_DATA_DIR:-/data}
@@ -109,6 +111,32 @@ docker run -d \
   ```
 
 
+
+## 同时支持 UDP 和 TCP
+
+一个 OpenVPN 进程可以在同一个端口上同时监听 UDP 和 TCP（需要 OpenVPN 2.7 及以上，镜像已包含），两种连接共用子网、账号、固定 IP 和防火墙规则。
+
+1. 放行端口的 UDP 和 TCP，包括 docker 端口映射、服务器防火墙和云安全组
+2. 在系统设置里启用 系统-基本-自动更新配置
+3. 在系统设置 openvpn 里把协议改为 `UDP + TCP`，然后重启 openvpn 服务
+
+之后生成的客户端配置会优先使用 UDP，5 秒内没有响应就改用 TCP。以前生成的配置仍按原来的协议连接，需要自动切换时，删除其中的 `proto`、`remote` 和 `explicit-exit-notify`，换成：
+
+```
+remote <服务器地址> 1194 udp
+remote <服务器地址> 1194 tcp
+server-poll-timeout 5
+```
+
+没有启用自动更新配置时，在 `server.conf` 的 `proto` 之后加上以下内容，效果相同：
+
+```
+local * 1194 udp
+local * 1194 tcp
+push "explicit-exit-notify 1"
+```
+
+连接中途 UDP 断掉时，客户端要等心跳超时才会改用 TCP。新安装默认为 `keepalive 5 20`，即 20 秒没有心跳就重连；以前安装的是 `keepalive 10 60`，需要更快切换时在 `server.conf` 里修改，然后重启 openvpn 服务。
 
 ## IPV6
 
@@ -127,6 +155,7 @@ services:
       - NET_ADMIN
     ports:
       - "1194:1194/udp"
+      - "1194:1194/tcp"
       - "8833:8833"
     volumes:
       - ./data:/data

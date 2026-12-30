@@ -8,12 +8,21 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/spf13/viper"
 )
+
+// 协议设置的可选值，带 + 的表示同时监听两个协议。
+var ovpnProtoRegexp = regexp.MustCompile(`^(?:(?:udp|tcp)[46]?|udp\+tcp|udp6\+tcp6)$`)
+
+// 双协议时推送给客户端。不能写在客户端配置里：2.5 及更早的客户端
+// 只要配置中有 TCP 地址，就会因为这个选项报错退出。
+const pushExitNotify = `"explicit-exit-notify 1"`
 
 type VPNConfig struct {
 	ConfigPath string
@@ -144,6 +153,130 @@ func (cfg *VPNConfig) DeleteLines(indexes []int) {
 	cfg.Lines = newLines
 }
 
+// listenProtos 把协议设置拆成要监听的协议，启用 ipv6 时统一使用 udp6/tcp6。
+func listenProtos(proto string, ipv6 bool) []string {
+	protos := strings.Split(proto, "+")
+	if ipv6 {
+		for i, p := range protos {
+			if !strings.HasSuffix(p, "6") {
+				protos[i] = strings.TrimSuffix(p, "4") + "6"
+			}
+		}
+	}
+
+	return protos
+}
+
+// SetListen 更新监听的端口和协议。
+// 双协议使用 OpenVPN 2.7 的多监听，即每个协议一行 local <地址> <端口> <协议>。
+func (cfg *VPNConfig) SetListen(port int, proto string, ipv6 bool) {
+	protos := listenProtos(proto, ipv6)
+
+	cfg.Set("port", strconv.Itoa(port))
+	cfg.Set("proto", protos[0])
+
+	hosts, dual := cfg.localHosts()
+
+	if len(protos) > 1 {
+		if len(hosts) == 0 {
+			hosts = []string{"*"}
+		}
+
+		var lines []string
+		for _, host := range hosts {
+			for _, p := range protos {
+				lines = append(lines, fmt.Sprintf("local %s %d %s", host, port, p))
+			}
+		}
+		cfg.replaceLocal(lines)
+
+		if cfg.Get("explicit-exit-notify") == "" {
+			cfg.Set("explicit-exit-notify", "1")
+		}
+		cfg.Set("push", pushExitNotify)
+		return
+	}
+
+	// 只还原双协议写入的 local，手动配置的保持不变。
+	if dual {
+		var lines []string
+		for _, host := range hosts {
+			if host != "*" {
+				lines = append(lines, "local "+host)
+			}
+		}
+		cfg.replaceLocal(lines)
+		cfg.Delete("push " + pushExitNotify)
+	}
+}
+
+// localHosts 返回 local 指定的监听地址，以及它们是否都同时监听了同一端口的 UDP 和 TCP。
+func (cfg *VPNConfig) localHosts() (hosts []string, dual bool) {
+	cfg.mu.Lock()
+	defer cfg.mu.Unlock()
+
+	listeners := make(map[string][]string)
+	dual = true
+
+	for _, line := range cfg.Lines {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "local" {
+			continue
+		}
+
+		if !slices.Contains(hosts, fields[1]) {
+			hosts = append(hosts, fields[1])
+		}
+
+		if len(fields) != 4 || len(fields[3]) < 3 {
+			dual = false
+			continue
+		}
+		key := fields[1] + " " + fields[2]
+		listeners[key] = append(listeners[key], fields[3][:3])
+	}
+
+	for _, protos := range listeners {
+		if len(protos) != 2 || !slices.Contains(protos, "udp") || !slices.Contains(protos, "tcp") {
+			dual = false
+		}
+	}
+
+	return hosts, dual && len(hosts) > 0
+}
+
+// replaceLocal 用 lines 替换全部 local 配置，原来没有时写在 proto 之后。
+func (cfg *VPNConfig) replaceLocal(lines []string) {
+	cfg.mu.Lock()
+	defer cfg.mu.Unlock()
+
+	var newLines []string
+	index, protoIndex := -1, -1
+	for _, line := range cfg.Lines {
+		fields := strings.Fields(line)
+		if len(fields) > 1 && fields[0] == "local" {
+			if index < 0 {
+				index = len(newLines)
+			}
+			continue
+		}
+
+		newLines = append(newLines, line)
+		if len(fields) > 1 && fields[0] == "proto" {
+			protoIndex = len(newLines)
+		}
+	}
+
+	if index < 0 {
+		index = protoIndex
+	}
+	if index < 0 {
+		index = len(newLines)
+	}
+
+	cfg.Lines = slices.Insert(newLines, index, lines...)
+}
+
 func (cfg *VPNConfig) Save() {
 	cfg.mu.Lock()
 	defer cfg.mu.Unlock()
@@ -152,10 +285,8 @@ func (cfg *VPNConfig) Save() {
 
 func (cfg *VPNConfig) Update(key string, val string) {
 	switch key {
-	case "openvpn.ovpn_port":
-		cfg.Set("port", val)
-	case "openvpn.ovpn_proto":
-		cfg.Set("proto", val)
+	case "openvpn.ovpn_port", "openvpn.ovpn_proto":
+		cfg.SetListen(conf.Openvpn.OvpnPort, conf.Openvpn.OvpnProto, conf.Openvpn.OvpnIpv6)
 	case "openvpn.ovpn_max_clients":
 		cfg.Set("max-clients", val)
 	case "openvpn.ovpn_subnet":
@@ -239,11 +370,7 @@ func (cfg *VPNConfig) Update(key string, val string) {
 		}
 
 		if val == "true" {
-			proto := conf.Openvpn.OvpnProto
-			if !strings.HasSuffix(proto, "6") {
-				proto = fmt.Sprintf("%s6", proto)
-			}
-			cfg.Set("proto", proto)
+			cfg.SetListen(conf.Openvpn.OvpnPort, conf.Openvpn.OvpnProto, true)
 			cfg.Set("server-ipv6", conf.Openvpn.OvpnSubnet6)
 
 			getCmd := exec.Command(ipt, "-t", "nat", "-C", "POSTROUTING", "-s", conf.Openvpn.OvpnSubnet6, "-j", "MASQUERADE")
@@ -257,7 +384,7 @@ func (cfg *VPNConfig) Update(key string, val string) {
 				}
 			}
 		} else {
-			cfg.Set("proto", conf.Openvpn.OvpnProto)
+			cfg.SetListen(conf.Openvpn.OvpnPort, conf.Openvpn.OvpnProto, false)
 			cfg.Delete("server-ipv6")
 
 			getCmd := exec.Command(ipt, "-t", "nat", "-C", "POSTROUTING", "-s", conf.Openvpn.OvpnSubnet6, "-j", "MASQUERADE")
