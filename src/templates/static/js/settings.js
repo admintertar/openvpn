@@ -58,6 +58,27 @@ $(document).on('click', '#settings', function () {
   });
 });
 
+// 浏览器自动填充密码时，会对隐藏的设置窗口触发 focus/blur 等事件。
+// 窗口没有打开就不是用户在修改，拦截这些事件，避免把填充的内容存进设置。
+// jQuery 在 document 的捕获阶段监听 blur，因此要在更早的 window 上拦截。
+const settingsModal = document.getElementById('settingsModal');
+let settingsOpened = false;
+
+settingsModal.addEventListener('show.bs.modal', () => (settingsOpened = true));
+settingsModal.addEventListener('hidden.bs.modal', () => (settingsOpened = false));
+
+['focus', 'focusin', 'blur', 'focusout', 'input', 'change'].forEach((type) => {
+  window.addEventListener(
+    type,
+    (event) => {
+      if (!settingsOpened && event.target instanceof Node && settingsModal.contains(event.target)) {
+        event.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+});
+
 // base
 $(document).on('focus', '#siteUrl', function () {
   $(this).data('oldValue', $(this).val());

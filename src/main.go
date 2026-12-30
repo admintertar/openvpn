@@ -560,7 +560,7 @@ func main() {
 	templ := template.Must(template.New("").ParseFS(FS, "templates/*.html"))
 	r.SetHTMLTemplate(templ)
 	f, _ := fs.Sub(FS, "templates/static")
-	r.StaticFS("/static", http.FS(f))
+	r.Group("/", staticCache(f)).StaticFS("/static", http.FS(f))
 
 	r.GET("/login", func(c *gin.Context) {
 		c.HTML(http.StatusOK, "login.html", gin.H{})
