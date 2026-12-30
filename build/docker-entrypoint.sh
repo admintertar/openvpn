@@ -98,6 +98,19 @@ setenv ovpn_history_api http://127.0.0.1:$WEB_PORT/ovpn/history
 EOF
 }
 
+# 等管理端就绪后再启动 OpenVPN。账号由管理端验证，过早接受连接会让客户端收到
+# AUTH_FAILED，多数客户端会因此退出而不是重试。
+wait_ovgo() {
+	WEB_PORT=$(jq -r '.system.base.web_port // "8833"' $SYSTEM_CONFIG)
+	for _ in {1..60}; do
+		if curl -s -o /dev/null -m 2 "http://127.0.0.1:$WEB_PORT/login"; then
+			return
+		fi
+		sleep 0.5
+	done
+	echo "管理端 30 秒内没有就绪，继续启动 OpenVPN"
+}
+
 run_server() {
 	mkdir -p /dev/net
 	if [ ! -c /dev/net/tun ]; then
@@ -392,6 +405,7 @@ case $1 in
 
 	load_nftconfig
 	check_config
+	wait_ovgo
 	run_server
 	;;
 "/usr/bin/supervisord")
