@@ -136,6 +136,8 @@ local * 1194 tcp
 push "explicit-exit-notify 1"
 ```
 
+连接中途 UDP 断掉时，客户端要等心跳超时才会改用 TCP。新安装默认为 `keepalive 5 20`，即 20 秒没有心跳就重连；以前安装的是 `keepalive 10 60`，需要更快切换时在 `server.conf` 里修改，然后重启 openvpn 服务。
+
 ## IPV6
 
 >注意：
