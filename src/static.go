@@ -31,7 +31,8 @@ func staticCache(files fs.FS) gin.HandlerFunc {
 	}
 
 	return func(c *gin.Context) {
-		c.Header("Cache-Control", "no-cache")
+		// private 让 CDN 不缓存也不改写有效期，Cloudflare 默认会把 no-cache 改成缓存 4 小时
+		c.Header("Cache-Control", "private, no-cache")
 		if etag, ok := etags[strings.TrimPrefix(c.Param("filepath"), "/")]; ok &&
 			(c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
 			c.Header("ETag", etag)

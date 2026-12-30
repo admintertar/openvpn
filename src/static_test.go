@@ -28,7 +28,7 @@ func TestStaticCache(t *testing.T) {
 
 	first := get("old", "")
 	etag := first.Header().Get("ETag")
-	if first.Code != http.StatusOK || etag == "" || first.Header().Get("Cache-Control") != "no-cache" {
+	if first.Code != http.StatusOK || etag == "" || first.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("code %d, headers %v", first.Code, first.Header())
 	}
 
