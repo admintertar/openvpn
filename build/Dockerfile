@@ -35,7 +35,7 @@ VOLUME ["/data"]
 ENV GIN_MODE=release
 ENV OVPN_DATA=/data
 
-EXPOSE 1194/udp 8833
+EXPOSE 1194/udp 1194/tcp 8833
 
 USER root
 WORKDIR /data

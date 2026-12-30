@@ -769,18 +769,22 @@ footer.fixed-bottom > span {
   }
 
   #serverTable tbody td:nth-child(2)::before {
-    content: '状态';
+    content: '协议';
   }
 
   #serverTable tbody td:nth-child(3)::before {
-    content: '上传总流量';
+    content: '状态';
   }
 
   #serverTable tbody td:nth-child(4)::before {
-    content: '下载总流量';
+    content: '上传总流量';
   }
 
   #serverTable tbody td:nth-child(5)::before {
+    content: '下载总流量';
+  }
+
+  #serverTable tbody td:nth-child(6)::before {
     content: '启动时间';
   }
 }

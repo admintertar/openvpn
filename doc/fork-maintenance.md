@@ -24,6 +24,7 @@ PR 只包含所在分支的提交。只要 `upstream-pr/*` 从 `upstream/main` �
 | 响应式界面 | `817f31a`、`81f2479`、`34bface`、`b83f842` | 改动较大，先开 issue 询问 |
 | 响应式界面的问题修复 | `98e5886` | 依赖响应式界面，不能单独提 |
 | 添加账号时新建同名配置文件 | `src/client.go` 及添加账号表单 | 可以，独立功能，先开 issue 询问 |
+| 单进程同时监听 UDP 和 TCP，在线列表显示协议 | `SetListen`（`src/ovpnconfig.go`）、`docker-entrypoint.sh` | 可以，需要 OpenVPN 2.7，先开 issue 询问 |
 | 镜像从源码编译，compose、CI 和 README 同步调整 | `f4270ee` | 否，只留在 fork |
 | OpenVPN 升级到 2.7.10 | `81f2479` 的一部分 | 否，与响应式界面在同一个提交里，要提需先拆分 |
 

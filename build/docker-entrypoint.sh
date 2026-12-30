@@ -24,6 +24,16 @@ EOF
 	/usr/sbin/openvpn --genkey secret $EASYRSA_PKI/tc.key
 }
 
+# 输出要监听的协议，每行一个；udp+tcp 表示同时监听，启用 ipv6 时统一使用 udp6/tcp6
+listen_protos() {
+	for proto in ${OVPN_PROTO//+/ }; do
+		if [[ "$OVPN_IPV6" == "true" && "$proto" != *6 ]]; then
+			proto="${proto%4}6"
+		fi
+		echo "$proto"
+	done
+}
+
 init_config() {
 	SERVER_NAME=$(jq -r '.system.base.server_name // ""' $SYSTEM_CONFIG)
 	OVPN_PORT=$(jq -r '.openvpn.ovpn_port // "1194"' $SYSTEM_CONFIG)
@@ -36,9 +46,19 @@ init_config() {
 	OVPN_SUBNET6=$(jq -r '.openvpn.ovpn_subnet6 // "fdaf:f178:e916:6dd0::/64"' $SYSTEM_CONFIG)
 	WEB_PORT=$(jq -r '.system.base.web_port // "8833"' $SYSTEM_CONFIG)
 
+	# 双协议使用 OpenVPN 2.7 的多监听，格式需与 ovgo 的 SetListen 保持一致
+	mapfile -t protos < <(listen_protos)
+	listen="proto ${protos[0]}"
+	if [ ${#protos[@]} -gt 1 ]; then
+		for proto in "${protos[@]}"; do
+			listen+=$'\n'"local * $OVPN_PORT $proto"
+		done
+		listen+=$'\n''push "explicit-exit-notify 1"'
+	fi
+
 	cat <<EOF >$OVPN_DATA/server.conf
 port $OVPN_PORT
-proto $OVPN_PROTO
+$listen
 dev tun
 persist-key
 persist-tun
@@ -156,10 +176,28 @@ genclient() {
 		/usr/share/easy-rsa/easyrsa --batch build-client-full $1 nopass >/dev/null
 	fi
 	mkdir -p $OVPN_DATA/clients
+
+	server_addr=${2:-$([[ "$OVPN_IPV6" == "true" ]] && ip -6 route get 2001:4860:4860::8888 | grep -oP 'src \K\S+' || ip -4 route get 8.8.8.8 | grep -oP 'src \K\S+' || true)}
+	server_port=${3:-$OVPN_PORT}
+
+	mapfile -t protos < <(listen_protos)
+	if [ ${#protos[@]} -gt 1 ]; then
+		# 按顺序尝试，UDP 5 秒内没有响应就改用 TCP
+		remote=""
+		for proto in "${protos[@]}"; do
+			remote+="remote $server_addr $server_port $proto"$'\n'
+		done
+		remote+="server-poll-timeout 5"
+		# 双协议由服务端推送，写在这里会让 2.5 及更早的客户端报错退出
+		exit_notify=""
+	else
+		remote="proto ${protos[0]}"$'\n'"remote $server_addr $server_port"
+		exit_notify=$([[ "$OVPN_PROTO" =~ "udp" ]] && echo "explicit-exit-notify" || true)
+	fi
+
 	cat <<EOF >$OVPN_DATA/clients/$1.ovpn
 client
-proto $([[ "$OVPN_IPV6" == "true" ]] && [[ ! "$OVPN_PROTO" =~ 6 ]] && echo "${OVPN_PROTO}6" || echo $OVPN_PROTO)
-remote ${2:-$([[ "$OVPN_IPV6" == "true" ]] && ip -6 route get 2001:4860:4860::8888 | grep -oP 'src \K\S+' || ip -4 route get 8.8.8.8 | grep -oP 'src \K\S+')} ${3:-$OVPN_PORT}
+$remote
 dev tun
 resolv-retry infinite
 nobind
@@ -175,7 +213,7 @@ tls-version-min 1.2
 tls-cipher TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256
 verb 3
 $([[ "$OVPN_IPV6" == "true" ]] && echo -e "tun-mtu 1400\nmssfix 1360")
-$([[ "$OVPN_PROTO" =~ "udp" ]] && echo "explicit-exit-notify")
+$exit_notify
 $([[ "$5" == "true" ]] && echo 'static-challenge "Enter MFA code" 1')
 
 ## Custom configuration ##

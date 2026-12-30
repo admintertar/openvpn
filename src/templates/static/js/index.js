@@ -29,7 +29,7 @@ let statusTimer = null;
 
 tables.status = {
   rowId: 'id',
-  order: [[5, 'desc']],
+  order: [[6, 'desc']],
   columns: [
     {
       title: '用户名/客户端',
@@ -49,6 +49,7 @@ tables.status = {
       render: (data, type, row) => `${row.vip && row.vip6 ? `${row.vip}<br />${row.vip6}` : row.vip || row.vip6}`,
     },
     { title: '用户 IP', data: 'rip', name: 'rip', className: 'dt-center w-max-250 text-truncate' },
+    { title: '协议', data: 'proto', name: 'proto', className: 'dt-center' },
     // {
     //   title: '上传流量',
     //   data: 'recvBytes',
@@ -139,6 +140,7 @@ tables.status = {
       $('#serverTable tbody').html(`
         <tr>
           <td>${res?.server.Address}</td>
+          <td>${res?.server.Proto || '-'}</td>
           <td>${res?.server.Status}</td>
           <td>${res?.server.BytesIn}</td>
           <td>${res?.server.BytesOut}</td>
@@ -517,6 +519,10 @@ $(document).on('click', '#showOnlineClientOffcanvas', async function () {
     <div class="desc-item row">
       <div class="col-5 desc-label">用户 IP</div>
       <div class="col-7 desc-value">${data.rip}</div>
+    </div>
+    <div class="desc-item row">
+      <div class="col-5 desc-label">协议</div>
+      <div class="col-7 desc-value">${data.proto}</div>
     </div>
     <div class="desc-item row">
       <div class="col-5 desc-label">VPN IP</div>
